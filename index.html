@@ -250,9 +250,11 @@
   //  Renderer, scene, kamera
   // =====================================================================
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const COARSE = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;   // diperbarui manual hanya saat adegan berubah (lihat loop render)
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -272,7 +274,7 @@
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.15);
   sun.castShadow = true;
   const maxTex = (renderer.capabilities && renderer.capabilities.maxTextureSize) ? renderer.capabilities.maxTextureSize : 2048;
-  const shSz = Math.min(4096, Math.max(1024, maxTex));
+  const shSz = Math.min(COARSE ? 2048 : 4096, Math.max(1024, maxTex));
   sun.shadow.mapSize.set(shSz, shSz);
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.012;
@@ -1745,7 +1747,9 @@ let _tvTex = null;
     });
   }
 
+  let sceneVer = 0;           // naik setiap geometri objek dibuat/dihapus; dipakai untuk memperbarui bayangan
   function addObjGroup(o) {
+    sceneVer++;
     const g = buildGroup(o, false);
     g.position.y = lvOf(o) * FH + (o.el || 0);
     g.visible = lvOf(o) <= curLv && (!view2d || lvOf(o) === curLv);
@@ -1756,6 +1760,7 @@ let _tvTex = null;
   function removeObjGroup(id) {
     const e = entries.get(id);
     if (!e) return;
+    sceneVer++;
     root.remove(e.g);
     disposeGroup(e.g);
     entries.delete(id);
@@ -1810,6 +1815,8 @@ let _tvTex = null;
   function pushHistory() {
     undoS.push(snapshot());
     if (undoS.length > 80) undoS.shift();
+    // batasi memori riwayat: proyek besar (ribuan dinding hasil deteksi) membuat tiap snapshot besar
+    for (let tot = undoS.reduce((a, x) => a + x.length, 0); tot > 30e6 && undoS.length > 5; ) tot -= undoS.shift().length;
     redoS.length = 0;
     syncUndo();
     scheduleAutosave();
@@ -2184,6 +2191,7 @@ let _tvTex = null;
   const roofGroup = new THREE.Group();
   scene.add(roofGroup);
   function updateRoof() {
+    sceneVer++;
     while (roofGroup.children.length) disposeGroup(roofGroup.children.pop());
     const m = $('atap').value;
     if (!m || view2d || walk) return;
@@ -3046,7 +3054,11 @@ let _tvTex = null;
     }
   }
 
-  window.addEventListener('pointermove', onMove);
+  // gabungkan pointermove: maksimal sekali per frame (mouse 1000 Hz tidak lagi membangun ulang objek ratusan kali per detik)
+  let pmEv = null, pmRaf = 0;
+  function flushMove() { if (pmRaf) { cancelAnimationFrame(pmRaf); pmRaf = 0; } if (pmEv) { const e = pmEv; pmEv = null; onMove(e); } }
+  window.addEventListener('pointermove', e => { pmEv = e; if (!pmRaf) pmRaf = requestAnimationFrame(() => { pmRaf = 0; flushMove(); }); });
+  ['pointerdown', 'pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, flushMove, true));
   function onMove(e) {
     const onCanvas = e.target === dom;
     if (!gest && !onCanvas) return;
@@ -3466,6 +3478,7 @@ let _tvTex = null;
     r.readAsText(file);
   }
   function exportPng() {
+    renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     download(dom.toDataURL('image/png'), 'denah3d.png');
   }
@@ -3724,23 +3737,49 @@ let _tvTex = null;
   if (window.ResizeObserver) new ResizeObserver(resize).observe(view);
   window.addEventListener('resize', resize);
 
+  // ---- Loop render hemat: penuh saat ada aktivitas, ~4 fps saat diam; bayangan hanya diperbarui saat adegan berubah ----
+  let lastActive = performance.now(), lastRender = 0, shSig = 0, shLast = 0;
+  const wake = () => { lastActive = performance.now(); };
+  ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove', 'input', 'change', 'click', 'resize']
+    .forEach(t => window.addEventListener(t, wake, { passive: true, capture: true }));
+  controls.addEventListener('change', wake);
+  const mixH = (h, v) => Math.imul(h ^ (Math.round(v * 1000) | 0), 16777619) | 0;
+  function sceneSig() {
+    let h = 2166136261 | 0;
+    const ch = root.children;
+    h = mixH(h, ch.length); h = mixH(h, sceneVer); h = mixH(h, curLv); h = mixH(h, view2d ? 1 : 0);
+    for (let i = 0; i < ch.length; i++) {
+      const c = ch[i];
+      h = mixH(h, c.visible ? c.position.x : 1e4); h = mixH(h, c.position.y); h = mixH(h, c.position.z); h = mixH(h, c.rotation.y);
+    }
+    h = mixH(h, roofGroup.children.length);
+    h = mixH(h, sun.position.x); h = mixH(h, sun.position.y); h = mixH(h, sun.position.z);
+    h = mixH(h, sun.castShadow ? 1 : 0); h = mixH(h, renderer.shadowMap.enabled ? 1 : 0);
+    return h;
+  }
   (function loop() {
     requestAnimationFrame(loop);
+    const now = performance.now();
     if (walk) {
-      const now = performance.now(), dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
+      const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
       const f = (wk.w || wk.arrowup ? 1 : 0) - (wk.s || wk.arrowdown ? 1 : 0), r = (wk.d || wk.arrowright ? 1 : 0) - (wk.a || wk.arrowleft ? 1 : 0);
       if (f || r) {
         const dir = new THREE.Vector3(); camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
         const mv = dir.clone().multiplyScalar(f).add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(r)).multiplyScalar(2.5 * dt);
         camera.position.add(mv); controls.target.add(mv);
+        wake();
       }
     } else lastT = 0;
     controls.update();
+    if (!walk && now - lastActive > 1500 && now - lastRender < 250) return;   // diam: lewati frame
+    lastRender = now;
     if (handleGroup.children.length) {
       const dist = camera.position.distanceTo(controls.target);
       const s = Math.max(0.5, dist * 0.014 / 0.22);
       handleGroup.children.forEach(h => h.scale.setScalar(s));
     }
+    const sg = sceneSig();
+    if (sg !== shSig || now - shLast > 1000) { shSig = sg; shLast = now; renderer.shadowMap.needsUpdate = true; }
     renderer.render(scene, camera);
   })();
 
