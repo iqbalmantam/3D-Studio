@@ -83,6 +83,20 @@ label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{ou
 .dt-stat b{color:#5eead4}
 .dt-stat.warn{border-color:#7a5a1f;color:#ffd58a}
 .dt-prog{height:4px;border-radius:4px;background:#263041;margin-top:8px;overflow:hidden}
+.fsearch{margin:2px 0 8px}
+.fsearch input{padding:8px 10px;min-height:38px}
+.fgroup{border:0;border-top:1px solid #263041;border-radius:0;margin:0;padding:0}
+.fgroup>summary{display:flex;align-items:center;justify-content:space-between;padding:10px 0;letter-spacing:.04em;text-transform:none;font-size:13px;color:#c3cfdd;list-style:none}
+.fgroup>summary::-webkit-details-marker{display:none}
+.fgroup>summary::after{content:"";width:7px;height:7px;border-right:2px solid #8b98a9;border-bottom:2px solid #8b98a9;transform:rotate(-45deg);transition:transform .15s;margin-left:8px;flex:none}
+.fgroup[open]>summary::after{transform:rotate(45deg)}
+.fgroup .cnt{margin-left:auto;font-size:11px;color:#9aa8ba;background:#0f1419;border:1px solid #263041;border-radius:999px;padding:1px 8px}
+.fgroup>.tools{padding-bottom:10px}
+.fgroup[hidden],.tools button[hidden]{display:none!important}
+#furnRecent{margin-bottom:6px}
+.tool{min-height:52px}
+@media (pointer:coarse){.tool{min-height:60px}}
+@media (prefers-reduced-motion:reduce){.fgroup>summary::after{transition:none}}
 .chip{min-height:36px}
 .detect button,.detect label.switch{min-height:40px}
 @media (pointer:coarse){
@@ -126,8 +140,17 @@ label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{ou
 
     <details open>
       <summary>Furnitur &amp; objek</summary>
-      <div class="tools" id="furn"></div>
-      <div class="tools" id="myModels" style="margin-top:6px"></div>
+      <div class="fsearch"><input type="search" id="furnQ" placeholder="Cari furnitur…" aria-label="Cari furnitur" autocomplete="off"></div>
+      <div id="furnRecent" hidden>
+        <div class="dt-lbl">Terakhir dipakai</div>
+        <div class="tools" id="furnRecentGrid"></div>
+      </div>
+      <div id="furn"></div>
+      <details class="fgroup" id="myModelsGroup" data-g="models" hidden>
+        <summary>Model saya <span class="cnt" id="cntModels"></span></summary>
+        <div class="tools" id="myModels"></div>
+      </details>
+      <div id="furnEmpty" class="foot" hidden>Tidak ada furnitur yang cocok. Coba kata lain.</div>
       <div class="row"><label class="btn primary" style="margin:0">🧩 Impor model 3D (.glb)<input id="glbFile" type="file" accept=".glb" hidden></label></div>
       <div class="foot">Model .glb (mis. dari Sketchfab atau Poly Haven) disimpan di browser ini dan ikut tersimpan di file proyek .json.</div>
     </details>
@@ -3518,9 +3541,12 @@ let _tvTex = null;
     const bx = $('myModels');
     if (bx.querySelector('[data-furn="' + key + '"]')) return;
     const b = document.createElement('button');
-    b.className = 'tool'; b.dataset.furn = key; b.innerHTML = '<span>🧩</span>' + CAT[key].n;
+    b.type = 'button';
+    b.className = 'tool'; b.dataset.furn = key; b.dataset.name = CAT[key].n.toLowerCase(); b.innerHTML = '<span aria-hidden="true">🧩</span>' + CAT[key].n;
     b.addEventListener('click', () => setTool('place', key));
     bx.appendChild(b);
+    $('myModelsGroup').hidden = false;
+    $('cntModels').textContent = bx.children.length;
   }
   function registerModel(id, name, buf, cb) {
     if (!gltfLoader) { flash('Pemuat GLB gagal dimuat (periksa internet).'); cb && cb(false); return; }
@@ -3633,16 +3659,92 @@ let _tvTex = null;
     $('vMinlen').textContent = (+$('minlen').value).toFixed(1) + ' m';
   }
 
-  // katalog furnitur
+  // katalog furnitur: dikelompokkan, bisa dicari, dan ada "terakhir dipakai"
+  const FURN_GROUPS = [
+    ['Kantor',                 ['meja', 'rapat', 'kursi', 'lemari', 'whiteboard', 'sekat']],
+    ['Ruang tamu & keluarga',  ['sofa', 'tvdinding', 'tvstand', 'karpet', 'rakbuku', 'ac']],
+    ['Kamar tidur',            ['kasur', 'nakas']],
+    ['Dapur & makan',          ['dapur', 'kulkas', 'makan', 'kursimakan']],
+    ['Kamar mandi & cuci',     ['kloset', 'wastafel', 'bathtub', 'shower', 'mesincuci']],
+    ['Toko & gudang',          ['rak', 'pallet', 'boks', 'etalase', 'mobil']],
+    ['Struktur',               ['tangga', 'lubang', 'pilar']],
+    ['Dekorasi & lampu',       ['tanaman', 'lukisan', 'gorden', 'lampugantung', 'lampulantai']]
+  ];
   const furnBox = $('furn');
-  Object.keys(CAT).forEach(k => {
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* abaikan */ } };
+
+  function furnBtn(k) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'tool';
     b.dataset.furn = k;
-    b.innerHTML = '<span>' + CAT[k].e + '</span>' + CAT[k].n;
-    b.addEventListener('click', () => { showWelcome(false); setTool('place', k); });
-    furnBox.appendChild(b);
+    b.dataset.name = CAT[k].n.toLowerCase();
+    b.innerHTML = '<span aria-hidden="true">' + CAT[k].e + '</span>' + CAT[k].n;
+    b.addEventListener('click', () => { showWelcome(false); setTool('place', k); furnTouch(k); });
+    return b;
+  }
+  let furnRecent = lsGet('denah3d-recent', []).filter(k => CAT[k]);
+  function furnRenderRecent() {
+    const g = $('furnRecentGrid');
+    g.textContent = '';
+    furnRecent.slice(0, 4).forEach(k => g.appendChild(furnBtn(k)));
+    $('furnRecent').hidden = !furnRecent.length || !!$('furnQ').value.trim();
+    g.querySelectorAll('button').forEach(b => b.classList.toggle('active', tool === 'place' && b.dataset.furn === placeKey));
+  }
+  function furnTouch(k) {
+    furnRecent = [k].concat(furnRecent.filter(x => x !== k)).slice(0, 6);
+    lsSet('denah3d-recent', furnRecent);
+    setTimeout(furnRenderRecent, 0);
+  }
+  const openState = lsGet('denah3d-fgroups', { 'Kantor': true });
+  const groupEls = [];
+  const grouped = new Set();
+  function furnGroup(title, keys) {
+    const d = document.createElement('details');
+    d.className = 'fgroup';
+    d.dataset.g = title;
+    d.open = !!openState[title];
+    const sm = document.createElement('summary');
+    sm.innerHTML = title.replace(/&/g, '&amp;') + ' <span class="cnt">' + keys.length + '</span>';
+    const box = document.createElement('div');
+    box.className = 'tools';
+    keys.forEach(k => box.appendChild(furnBtn(k)));
+    d.appendChild(sm); d.appendChild(box);
+    d.addEventListener('toggle', () => {
+      if ($('furnQ').value.trim()) return;
+      openState[title] = d.open; lsSet('denah3d-fgroups', openState);
+    });
+    groupEls.push(d);
+    return d;
+  }
+  FURN_GROUPS.forEach(g => {
+    const keys = g[1].filter(k => CAT[k]);
+    keys.forEach(k => grouped.add(k));
+    if (keys.length) furnBox.appendChild(furnGroup(g[0], keys));
   });
+  const furnRest = Object.keys(CAT).filter(k => !grouped.has(k) && k.indexOf('m_') !== 0);
+  if (furnRest.length) furnBox.appendChild(furnGroup('Lainnya', furnRest));
+
+  function furnFilter() {
+    const q = $('furnQ').value.trim().toLowerCase();
+    let any = false;
+    groupEls.concat([$('myModelsGroup')]).forEach(d => {
+      const isModels = d.id === 'myModelsGroup';
+      const btns = d.querySelectorAll('.tools button');
+      let n = 0;
+      btns.forEach(b => { const show = !q || b.dataset.name.indexOf(q) !== -1; b.hidden = !show; if (show) n++; });
+      if (isModels) d.hidden = !btns.length || (!!q && !n);
+      else d.hidden = !!q && !n;
+      if (q) { if (n) { d.open = true; any = true; } }
+      else if (!isModels) d.open = !!openState[d.dataset.g];
+    });
+    $('furnEmpty').hidden = !q || any;
+    $('furnRecent').hidden = !furnRecent.length || !!q;
+  }
+  $('furnQ').addEventListener('input', furnFilter);
+  $('furnQ').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; furnFilter(); } });
+  furnRenderRecent();
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { showWelcome(false); setTool(b.dataset.tool); }));
 
   $('btnUndo').addEventListener('click', undo);
