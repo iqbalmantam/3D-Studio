@@ -45,7 +45,7 @@ button:disabled{opacity:.4;cursor:default}
 .op .oh{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:#9fb0c5}
 .op .oh button{flex:none;padding:2px 8px}
 #stats div{display:flex;justify-content:space-between;padding:2px 0;font-size:13px;color:#b6c2d1}
-.foot{color:#6b7a8d;font-size:12px;margin-top:6px}
+.foot{color:#93a1b3;font-size:12px;margin-top:6px}
 #topbar{position:absolute;top:10px;right:10px;display:flex;gap:6px}
 #topbar button{flex:none;padding:6px 11px;background:rgba(21,27,35,.88)}
 #hint{position:absolute;left:12px;bottom:10px;max-width:calc(100% - 24px);padding:5px 12px;background:rgba(15,20,25,.8);border-radius:999px;color:#9fb0c5;font-size:12px;pointer-events:none}
@@ -71,7 +71,7 @@ button:disabled{opacity:.4;cursor:default}
 .chip{flex:none;padding:6px 10px;border-radius:999px;font-size:12px;background:#0f1419;border-color:#2f3d52}
 .chip.on{background:#2563eb;border-color:#2563eb;color:#fff}
 input[type=range]{accent-color:#2563eb;height:18px}
-.rhint{display:flex;justify-content:space-between;font-size:11px;color:#6b7a8d;margin-top:-1px}
+.rhint{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:#9aa8ba;margin-top:0}
 label.switch{display:flex;align-items:center;gap:10px;margin:10px 0 0;cursor:pointer}
 label.switch input{position:absolute;opacity:0;width:0;height:0}
 .sw{flex:none;width:34px;height:20px;border-radius:999px;background:#2f3d52;position:relative;transition:background .15s}
@@ -83,6 +83,16 @@ label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{ou
 .dt-stat b{color:#5eead4}
 .dt-stat.warn{border-color:#7a5a1f;color:#ffd58a}
 .dt-prog{height:4px;border-radius:4px;background:#263041;margin-top:8px;overflow:hidden}
+.chip{min-height:36px}
+.detect button,.detect label.switch{min-height:40px}
+@media (pointer:coarse){
+  .chip,.detect button,.detect label.switch{min-height:44px}
+  .chip{padding:8px 14px;font-size:13px}
+  .detect input[type=range]{height:28px}
+  .sw{width:42px;height:24px}.sw::after{width:20px;height:20px}
+  label.switch input:checked+.sw::after{transform:translateX(18px)}
+}
+@media (prefers-reduced-motion:reduce){.sw,.sw::after,.dt-prog i,#topbar button,#floors button{transition:none!important}}
 .dt-prog i{display:block;height:100%;width:0;background:#2563eb;transition:width .1s}
 @media print{#cap{display:block;position:absolute;left:12px;bottom:10px;color:#000;font-size:12px}#pad{display:none!important}
 #panel,#topbar,#floors,#hint,#welcome{display:none!important}#app{display:block;height:auto}#view{height:100vh}}
@@ -155,15 +165,15 @@ label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{ou
       <summary>Deteksi dinding otomatis</summary>
       <div class="body">
         <div id="dtEmpty" class="dt-empty">
-          <div class="dt-ico">🖼️</div>
+          <div class="dt-ico" aria-hidden="true">🖼️</div>
           <div>Upload gambar denah lebih dulu di bagian <b>Denah gambar</b>, lalu kembali ke sini.</div>
         </div>
         <div id="dtMain" hidden>
           <div class="dt-lbl">Jenis gambar</div>
-          <div class="chips" id="dtPresets">
-            <button type="button" class="chip on" data-preset="cad">📐 CAD / garis tipis</button>
-            <button type="button" class="chip" data-preset="sketch">✏️ Sketsa tebal</button>
-            <button type="button" class="chip" data-preset="scan">📷 Foto / scan</button>
+          <div class="chips" id="dtPresets" role="group" aria-label="Jenis gambar">
+            <button type="button" class="chip on" aria-pressed="true" data-preset="cad">CAD / garis tipis</button>
+            <button type="button" class="chip" aria-pressed="false" data-preset="sketch">Sketsa tebal</button>
+            <button type="button" class="chip" aria-pressed="false" data-preset="scan">Foto / scan</button>
           </div>
           <select id="metode" hidden>
             <option value="min">Garis tipis</option>
@@ -185,8 +195,8 @@ label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{ou
           <label class="switch"><input id="inv" type="checkbox"><span class="sw"></span><span>Balik (area terang = dinding)</span></label>
           <label class="switch"><input id="dtPreview" type="checkbox" checked><span class="sw"></span><span>Pratinjau langsung di denah</span></label>
 
-          <div id="dtStat" class="dt-stat" aria-live="polite">Geser pengaturan untuk melihat pratinjau.</div>
-          <div id="dtProg" class="dt-prog" hidden><i></i></div>
+          <div id="dtStat" class="dt-stat" role="status" aria-live="polite">Geser pengaturan untuk melihat pratinjau.</div>
+          <div id="dtProg" class="dt-prog" role="progressbar" aria-label="Membuat dinding" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
 
           <div class="row">
             <button id="btnDetect" class="primary">Buat dinding</button>
@@ -2708,7 +2718,7 @@ let _tvTex = null;
   function dtProgress(p) {
     const bar = $('dtProg');
     bar.hidden = p == null;
-    if (p != null) bar.firstElementChild.style.width = Math.round(p * 100) + '%';
+    if (p != null) { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; bar.setAttribute('aria-valuenow', Math.round(p * 100)); }
   }
 
   function detectWalls() {
@@ -2776,7 +2786,7 @@ let _tvTex = null;
   function dtApplyPreset(name) {
     const p = DT_PRESETS[name]; if (!p) return;
     $('metode').value = p.metode; $('thr').value = p.thr; $('minlen').value = p.minlen; $('res').value = p.res;
-    document.querySelectorAll('#dtPresets .chip').forEach(c => c.classList.toggle('on', c.dataset.preset === name));
+    document.querySelectorAll('#dtPresets .chip').forEach(c => { const on = c.dataset.preset === name; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
     syncLabels(); dtSchedule();
   }
 
@@ -3663,7 +3673,7 @@ let _tvTex = null;
   $('opas').addEventListener('input', () => { syncLabels(); if (bg.mesh) bg.mesh.material.opacity = +$('opas').value; });
   $('showbg').addEventListener('change', () => { if (bg.mesh) bg.mesh.visible = $('showbg').checked; });
   ['res', 'thr', 'minlen'].forEach(id => $(id).addEventListener('input', () => {
-    syncLabels(); document.querySelectorAll('#dtPresets .chip').forEach(c => c.classList.remove('on')); dtSchedule();
+    syncLabels(); document.querySelectorAll('#dtPresets .chip').forEach(c => { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }); dtSchedule();
   }));
   $('inv').addEventListener('change', dtSchedule);
   $('lebar').addEventListener('input', dtSchedule);
