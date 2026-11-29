@@ -63,6 +63,27 @@ button:disabled{opacity:.4;cursor:default}
 #pad{position:absolute;right:12px;bottom:12px;display:none;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;z-index:3}
 #pad button{padding:0;font-size:20px;touch-action:none;user-select:none;background:rgba(21,27,35,.88)}
 #cap{display:none}
+
+.detect .dt-empty{display:flex;gap:10px;align-items:center;padding:10px;border:1px dashed #2f3d52;border-radius:10px;color:#8b98a9;font-size:13px}
+.detect .dt-ico{font-size:24px}
+.dt-lbl{font-size:12px;color:#8b98a9;margin:2px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{flex:none;padding:6px 10px;border-radius:999px;font-size:12px;background:#0f1419;border-color:#2f3d52}
+.chip.on{background:#2563eb;border-color:#2563eb;color:#fff}
+input[type=range]{accent-color:#2563eb;height:18px}
+.rhint{display:flex;justify-content:space-between;font-size:11px;color:#6b7a8d;margin-top:-1px}
+label.switch{display:flex;align-items:center;gap:10px;margin:10px 0 0;cursor:pointer}
+label.switch input{position:absolute;opacity:0;width:0;height:0}
+.sw{flex:none;width:34px;height:20px;border-radius:999px;background:#2f3d52;position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+label.switch input:checked+.sw{background:#2563eb}
+label.switch input:checked+.sw::after{transform:translateX(14px)}
+label.switch input:focus-visible+.sw,.chip:focus-visible,button:focus-visible{outline:2px solid #7aa7ff;outline-offset:2px}
+.dt-stat{margin-top:12px;padding:8px 10px;border-radius:8px;background:#0f1419;border:1px solid #263041;font-size:12.5px;color:#b6c2d1}
+.dt-stat b{color:#5eead4}
+.dt-stat.warn{border-color:#7a5a1f;color:#ffd58a}
+.dt-prog{height:4px;border-radius:4px;background:#263041;margin-top:8px;overflow:hidden}
+.dt-prog i{display:block;height:100%;width:0;background:#2563eb;transition:width .1s}
 @media print{#cap{display:block;position:absolute;left:12px;bottom:10px;color:#000;font-size:12px}#pad{display:none!important}
 #panel,#topbar,#floors,#hint,#welcome{display:none!important}#app{display:block;height:auto}#view{height:100vh}}
 @media (max-width:800px){
@@ -127,24 +148,52 @@ button:disabled{opacity:.4;cursor:default}
         </div>
         <div class="foot">Kalibrasi: pilih alat 📏, klik dua titik di gambar yang jaraknya Anda tahu (misalnya garis "4300cm"), lalu isi jarak sebenarnya.</div>
 
-        <div style="margin-top:12px;font-size:12px;color:#9fb0c5;text-transform:uppercase;letter-spacing:.06em">Deteksi dinding otomatis</div>
-        <label for="metode">Metode</label>
-        <select id="metode">
-          <option value="min">Garis tipis (cocok untuk denah CAD / SketchUp)</option>
-          <option value="avg">Blok tebal (cocok untuk gambar sketsa tebal)</option>
-        </select>
-        <label for="res">Resolusi grid <span class="v" id="vRes"></span></label>
-        <input id="res" type="range" min="80" max="500" step="10" value="280">
-        <label for="thr">Ambang gelap <span class="v" id="vThr"></span></label>
-        <input id="thr" type="range" min="5" max="250" step="1" value="40">
-        <label for="minlen">Panjang minimum objek <span class="v" id="vMinlen"></span></label>
-        <input id="minlen" type="range" min="0.5" max="12" step="0.5" value="3">
-        <div class="chk"><input id="inv" type="checkbox"><label for="inv">Balik (area terang = dinding)</label></div>
-        <div class="row">
-          <button id="btnDetect" class="primary">Deteksi dinding</button>
-          <button id="btnClearAuto">Hapus hasil deteksi</button>
+      </div>
+    </details>
+
+    <details id="secDetect" class="detect">
+      <summary>Deteksi dinding otomatis</summary>
+      <div class="body">
+        <div id="dtEmpty" class="dt-empty">
+          <div class="dt-ico">🖼️</div>
+          <div>Upload gambar denah lebih dulu di bagian <b>Denah gambar</b>, lalu kembali ke sini.</div>
         </div>
-        <div class="foot">Teks dan garis dimensi dibuang lewat ambang gelap rendah + panjang minimum. Hasil deteksi bisa diedit seperti dinding biasa.</div>
+        <div id="dtMain" hidden>
+          <div class="dt-lbl">Jenis gambar</div>
+          <div class="chips" id="dtPresets">
+            <button type="button" class="chip on" data-preset="cad">📐 CAD / garis tipis</button>
+            <button type="button" class="chip" data-preset="sketch">✏️ Sketsa tebal</button>
+            <button type="button" class="chip" data-preset="scan">📷 Foto / scan</button>
+          </div>
+          <select id="metode" hidden>
+            <option value="min">Garis tipis</option>
+            <option value="avg">Blok tebal</option>
+          </select>
+
+          <label for="thr">Kepekaan gelap <span class="v" id="vThr"></span></label>
+          <input id="thr" type="range" min="5" max="250" step="1" value="40">
+          <div class="rhint"><span>hanya garis sangat gelap</span><span>termasuk abu-abu</span></div>
+
+          <label for="minlen">Abaikan objek lebih pendek dari <span class="v" id="vMinlen"></span></label>
+          <input id="minlen" type="range" min="0.5" max="12" step="0.5" value="3">
+          <div class="rhint"><span>teks &amp; garis dimensi ikut</span><span>hanya dinding panjang</span></div>
+
+          <label for="res">Ketelitian <span class="v" id="vRes"></span></label>
+          <input id="res" type="range" min="80" max="500" step="10" value="280">
+          <div class="rhint"><span>cepat</span><span>detail</span></div>
+
+          <label class="switch"><input id="inv" type="checkbox"><span class="sw"></span><span>Balik (area terang = dinding)</span></label>
+          <label class="switch"><input id="dtPreview" type="checkbox" checked><span class="sw"></span><span>Pratinjau langsung di denah</span></label>
+
+          <div id="dtStat" class="dt-stat" aria-live="polite">Geser pengaturan untuk melihat pratinjau.</div>
+          <div id="dtProg" class="dt-prog" hidden><i></i></div>
+
+          <div class="row">
+            <button id="btnDetect" class="primary">Buat dinding</button>
+            <button id="btnClearAuto">Hapus hasil</button>
+          </div>
+          <div class="foot">Pratinjau cyan = area yang akan jadi dinding. Hasil bisa diedit seperti dinding biasa dan dibatalkan dengan Ctrl+Z.</div>
+        </div>
       </div>
     </details>
 
@@ -2487,6 +2536,7 @@ let _tvTex = null;
     c.fillRect(0, 0, src.width, src.height);
     c.drawImage(img, 0, 0, src.width, src.height);
     bg.loaded = true;
+    dtReset();
     updateBg();
     fitCamera();
     scheduleSun();
@@ -2496,14 +2546,69 @@ let _tvTex = null;
     if (!file || file.type.indexOf('image/') !== 0) return;
     const url = URL.createObjectURL(file);
     const im = new Image();
-    im.onload = () => { setSource(im); URL.revokeObjectURL(url); };
+    im.onload = () => { setSource(im); URL.revokeObjectURL(url); $('secDetect').open = true; };
     im.onerror = () => URL.revokeObjectURL(url);
     im.src = url;
   }
   function clearBg() {
     bg.loaded = false;
+    dtReset();
     updateBg();
     scheduleSun();
+  }
+
+  // ---------- Deteksi dinding: cache + pratinjau + pembuatan bertahap ----------
+  const dt = { gray: null, gw: 0, gh: 0, cache: new Map(), pmesh: null, ptex: null, timer: 0, busy: false, token: 0 };
+
+  function dtReset() {          // dipanggil saat gambar berganti / dilepas
+    dt.gray = null; dt.cache.clear(); dt.token++; dt.busy = false;
+    dtHidePreview();
+    dtSyncUi();
+  }
+  function dtSyncUi() {
+    $('dtEmpty').hidden = bg.loaded;
+    $('dtMain').hidden = !bg.loaded;
+    $('btnDetect').disabled = !bg.loaded || dt.busy;
+    $('btnClearAuto').disabled = dt.busy;
+  }
+  function dtStat(html, warn) {
+    const e = $('dtStat');
+    e.innerHTML = html;
+    e.classList.toggle('warn', !!warn);
+  }
+  // luminans 8-bit sekali saja per gambar (sebelumnya getImageData diulang di setiap deteksi)
+  function dtLoadGray() {
+    if (dt.gray) return;
+    const sw = src.width, sh = src.height;
+    const d = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+    const g = new Uint8Array(sw * sh);
+    for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+    dt.gray = g; dt.gw = sw; dt.gh = sh;
+  }
+  // grid min & rata-rata per sel, di-cache per resolusi -> geser ambang jadi instan
+  function dtGrid(cols) {
+    let e = dt.cache.get(cols);
+    if (e) return e;
+    dtLoadGray();
+    const sw = dt.gw, sh = dt.gh, rows = Math.max(1, Math.round(cols * sh / sw));
+    const xmap = new Uint16Array(sw);
+    for (let x = 0; x < sw; x++) xmap[x] = Math.min(cols - 1, Math.floor(x * cols / sw));
+    const mn = new Uint8Array(cols * rows).fill(255), sum = new Uint32Array(cols * rows), cnt = new Uint32Array(cols * rows);
+    const g = dt.gray;
+    for (let y = 0; y < sh; y++) {
+      const base = Math.min(rows - 1, Math.floor(y * rows / sh)) * cols, row = y * sw;
+      for (let x = 0; x < sw; x++) {
+        const k = base + xmap[x], v = g[row + x];
+        if (v < mn[k]) mn[k] = v;
+        sum[k] += v; cnt[k]++;
+      }
+    }
+    const avg = new Uint8Array(cols * rows);
+    for (let k = 0; k < avg.length; k++) avg[k] = cnt[k] ? Math.round(sum[k] / cnt[k]) : 255;
+    e = { rows: rows, min: mn, avg: avg };
+    if (dt.cache.size >= 4) dt.cache.delete(dt.cache.keys().next().value);
+    dt.cache.set(cols, e);
+    return e;
   }
 
   function mergeRects(g, W, H) {
@@ -2513,11 +2618,12 @@ let _tvTex = null;
       const next = new Map();
       if (y < H) {
         let x = 0;
+        const row = y * W;
         while (x < W) {
-          if (g[y * W + x]) {
+          if (g[row + x]) {
             const x0 = x;
-            while (x < W && g[y * W + x]) x++;
-            const key = x0 + ',' + (x - x0);
+            while (x < W && g[row + x]) x++;
+            const key = x0 * 1024 + (x - x0);
             const prev = active.get(key);
             if (prev) { prev.h++; next.set(key, prev); active.delete(key); }
             else { const r = { x: x0, y: y, w: x - x0, h: 1 }; rects.push(r); next.set(key, r); }
@@ -2529,46 +2635,19 @@ let _tvTex = null;
     return rects;
   }
 
-  function detectWalls() {
-    if (!bg.loaded) { flash('Upload gambar denah dulu.'); return; }
+  function dtCompute() {
+    const t0 = performance.now();
     const cols = +$('res').value, tw = bgW();
-    const rows = Math.max(1, Math.round(cols * src.height / src.width));
-    const cs = tw / cols, td = cs * rows;
-    const thr = +$('thr').value;
-    const grid = new Uint8Array(cols * rows);
+    const e = dtGrid(cols), rows = e.rows, cs = tw / cols, td = cs * rows;
+    const thr = +$('thr').value, inv = $('inv').checked, v = $('metode').value === 'min' ? e.min : e.avg;
+    const n = cols * rows, grid = new Uint8Array(n);
+    for (let k = 0; k < n; k++) grid[k] = ((v[k] < thr) !== inv) ? 1 : 0;
 
-    if ($('metode').value === 'min') {
-      const sd = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
-      const sw = src.width, sh = src.height;
-      const mn = new Float32Array(cols * rows).fill(255);
-      for (let y = 0; y < sh; y++) {
-        const cy = Math.min(rows - 1, Math.floor(y * rows / sh));
-        for (let x = 0; x < sw; x++) {
-          const cx = Math.min(cols - 1, Math.floor(x * cols / sw));
-          const i = (y * sw + x) * 4;
-          const l = 0.299 * sd[i] + 0.587 * sd[i + 1] + 0.114 * sd[i + 2];
-          const k = cy * cols + cx;
-          if (l < mn[k]) mn[k] = l;
-        }
-      }
-      for (let k = 0; k < grid.length; k++) grid[k] = mn[k] < thr ? 1 : 0;
-    } else {
-      const c = document.createElement('canvas');
-      c.width = cols; c.height = rows;
-      const x = c.getContext('2d', { willReadFrequently: true });
-      x.fillStyle = '#fff'; x.fillRect(0, 0, cols, rows);
-      x.drawImage(src, 0, 0, cols, rows);
-      const d = x.getImageData(0, 0, cols, rows).data;
-      for (let k = 0; k < grid.length; k++) {
-        grid[k] = (0.299 * d[k * 4] + 0.587 * d[k * 4 + 1] + 0.114 * d[k * 4 + 2]) < thr ? 1 : 0;
-      }
-    }
-    if ($('inv').checked) for (let k = 0; k < grid.length; k++) grid[k] = grid[k] ? 0 : 1;
-
-    // buang objek kecil (teks, bintik) berdasarkan panjang terpanjang
+    // buang objek kecil (teks, bintik) berdasarkan sisi terpanjang
     const minCells = Math.max(1, Math.ceil(+$('minlen').value / cs));
-    const seen = new Uint8Array(grid.length), q = new Int32Array(grid.length), out = new Uint8Array(grid.length);
-    for (let s = 0; s < grid.length; s++) {
+    const seen = new Uint8Array(n), q = new Int32Array(n), out = new Uint8Array(n);
+    let kept = 0;
+    for (let s = 0; s < n; s++) {
       if (!grid[s] || seen[s]) continue;
       let head = 0, tail = 0, minx = cols, maxx = 0, miny = rows, maxy = 0;
       q[tail++] = s; seen[s] = 1;
@@ -2582,39 +2661,101 @@ let _tvTex = null;
           for (let dx = -1; dx <= 1; dx++) {
             const nx = cx + dx;
             if (nx < 0 || nx >= cols || (!dx && !dy)) continue;
-            const n = ny * cols + nx;
-            if (grid[n] && !seen[n]) { seen[n] = 1; q[tail++] = n; }
+            const m = ny * cols + nx;
+            if (grid[m] && !seen[m]) { seen[m] = 1; q[tail++] = m; }
           }
         }
       }
-      if (Math.max(maxx - minx + 1, maxy - miny + 1) >= minCells) for (let i = 0; i < tail; i++) out[q[i]] = 1;
+      if (Math.max(maxx - minx + 1, maxy - miny + 1) >= minCells) { for (let i = 0; i < tail; i++) out[q[i]] = 1; kept += tail; }
     }
-
     const rects = mergeRects(out, cols, rows);
-    if (!rects.length) { flash('Tidak ada dinding terdeteksi. Naikkan ambang gelap atau kecilkan panjang minimum.'); return; }
-    if (rects.length > 4000) { flash('Terlalu banyak potongan (' + rects.length + '). Turunkan resolusi atau naikkan panjang minimum.'); return; }
+    return { cols: cols, rows: rows, cs: cs, tw: tw, td: td, out: out, rects: rects, cells: kept, ms: performance.now() - t0 };
+  }
+
+  function dtHidePreview() {
+    if (dt.pmesh) { bgGroup.remove(dt.pmesh); dt.pmesh.geometry.dispose(); dt.pmesh.material.dispose(); dt.pmesh = null; }
+    if (dt.ptex) { dt.ptex.dispose(); dt.ptex = null; }
+  }
+  function dtShowPreview(r) {
+    dtHidePreview();
+    const c = document.createElement('canvas');
+    c.width = r.cols; c.height = r.rows;
+    const x = c.getContext('2d'), img = x.createImageData(r.cols, r.rows), d = img.data;
+    for (let k = 0; k < r.out.length; k++) if (r.out[k]) { const i = k * 4; d[i] = 45; d[i + 1] = 212; d[i + 2] = 191; d[i + 3] = 215; }
+    x.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r.tw, r.td),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.008; m.renderOrder = 5;
+    bgGroup.add(m);
+    dt.pmesh = m; dt.ptex = tex;
+  }
+  function dtSchedule() {
+    clearTimeout(dt.timer);
+    dt.timer = setTimeout(dtPreview, 70);
+  }
+  function dtPreview() {
+    if (!bg.loaded || dt.busy) return;
+    if (!$('secDetect').open || !$('dtPreview').checked) { dtHidePreview(); return; }
+    const r = dtCompute();
+    dtShowPreview(r);
+    if (!r.rects.length) dtStat('Belum ada dinding terdeteksi. Naikkan <b>kepekaan gelap</b> atau kecilkan batas panjang objek.', true);
+    else if (r.rects.length > 4000) dtStat('Terlalu banyak potongan (<b>' + r.rects.length + '</b>). Turunkan ketelitian atau naikkan batas panjang objek.', true);
+    else dtStat('Pratinjau: <b>' + r.rects.length + '</b> potongan dinding · ' + Math.round(r.ms) + ' ms');
+  }
+
+  function dtProgress(p) {
+    const bar = $('dtProg');
+    bar.hidden = p == null;
+    if (p != null) bar.firstElementChild.style.width = Math.round(p * 100) + '%';
+  }
+
+  function detectWalls() {
+    if (!bg.loaded) { flash('Upload gambar denah dulu.'); return; }
+    if (dt.busy) return;
+    const r = dtCompute();
+    const rects = r.rects;
+    if (!rects.length) { flash('Tidak ada dinding terdeteksi. Naikkan kepekaan gelap atau kecilkan panjang minimum.'); return; }
+    if (rects.length > 4000) { flash('Terlalu banyak potongan (' + rects.length + '). Turunkan ketelitian atau naikkan panjang minimum.'); return; }
 
     pushHistory();
     select(null);
     objs.filter(o => o.auto).forEach(o => removeObjGroup(o.id));
     objs = objs.filter(o => !o.auto);
-    const hh = +$('tinggiDef').value || 3;
-    rects.forEach(r => {
-      const t = Math.max(0.08, Math.min(r.w, r.h) * cs);
-      const X0 = r.x * cs - tw / 2, Z0 = r.y * cs - td / 2;
-      let w;
-      if (r.w >= r.h) {
-        const zc = Z0 + r.h * cs / 2;
-        w = makeWall(X0 + t / 2, zc, X0 + r.w * cs - t / 2, zc);
-      } else {
-        const xc = X0 + r.w * cs / 2;
-        w = makeWall(xc, Z0 + t / 2, xc, Z0 + r.h * cs - t / 2);
+    dtHidePreview();
+
+    const hh = +$('tinggiDef').value || 3, cs = r.cs, tw = r.tw, td = r.td;
+    const token = ++dt.token;
+    dt.busy = true; dtSyncUi();
+    let i = 0;
+    const t0 = performance.now();
+    // dinding dibuat bertahap agar layar tidak membeku saat ada ribuan potongan
+    (function step() {
+      if (token !== dt.token) return;
+      const end = Math.min(rects.length, i + 150);
+      for (; i < end; i++) {
+        const q = rects[i];
+        const t = Math.max(0.08, Math.min(q.w, q.h) * cs);
+        const X0 = q.x * cs - tw / 2, Z0 = q.y * cs - td / 2;
+        let w;
+        if (q.w >= q.h) {
+          const zc = Z0 + q.h * cs / 2;
+          w = makeWall(X0 + t / 2, zc, X0 + q.w * cs - t / 2, zc);
+        } else {
+          const xc = X0 + q.w * cs / 2;
+          w = makeWall(xc, Z0 + t / 2, xc, Z0 + q.h * cs - t / 2);
+        }
+        w.t = t; w.h = hh; w.auto = true; w.sty = '';
+        addObj(w);
       }
-      w.t = t; w.h = hh; w.auto = true; w.sty = '';
-      addObj(w);
-    });
-    updateStats(); scheduleSun();
-    flash(rects.length + ' potongan dinding dibuat. Hapus yang tidak perlu atau tambah pintu/jendela.');
+      dtProgress(i / rects.length);
+      if (i < rects.length) { requestAnimationFrame(step); return; }
+      dt.busy = false; dtProgress(null); dtSyncUi();
+      updateStats(); scheduleSun();
+      dtStat('✅ <b>' + rects.length + '</b> potongan dinding dibuat dalam ' + ((performance.now() - t0) / 1000).toFixed(1) + ' dtk. Ubah pengaturan lalu tekan lagi untuk mengganti hasil.');
+      flash(rects.length + ' potongan dinding dibuat. Hapus yang tidak perlu atau tambah pintu/jendela.');
+    })();
   }
   function clearAuto() {
     if (!objs.some(o => o.auto)) { flash('Tidak ada hasil deteksi.'); return; }
@@ -2623,6 +2764,20 @@ let _tvTex = null;
     objs.filter(o => o.auto).forEach(o => removeObjGroup(o.id));
     objs = objs.filter(o => !o.auto);
     updateStats(); scheduleSun();
+    dtStat('Hasil deteksi dihapus.');
+    dtSchedule();
+  }
+
+  const DT_PRESETS = {
+    cad:    { metode: 'min', thr: 40,  minlen: 3,   res: 280 },
+    sketch: { metode: 'avg', thr: 128, minlen: 2,   res: 220 },
+    scan:   { metode: 'avg', thr: 105, minlen: 2.5, res: 260 }
+  };
+  function dtApplyPreset(name) {
+    const p = DT_PRESETS[name]; if (!p) return;
+    $('metode').value = p.metode; $('thr').value = p.thr; $('minlen').value = p.minlen; $('res').value = p.res;
+    document.querySelectorAll('#dtPresets .chip').forEach(c => c.classList.toggle('on', c.dataset.preset === name));
+    syncLabels(); dtSchedule();
   }
 
   // =====================================================================
@@ -3463,8 +3618,8 @@ let _tvTex = null;
   // =====================================================================
   function syncLabels() {
     $('vOpas').textContent = Math.round(+$('opas').value * 100) + '%';
-    $('vRes').textContent = $('res').value + ' kolom';
-    $('vThr').textContent = $('thr').value;
+    $('vRes').textContent = +$('res').value < 170 ? 'Cepat' : +$('res').value < 340 ? 'Sedang' : 'Detail';
+    $('vThr').textContent = Math.round((+$('thr').value) / 2.55) + '%';
     $('vMinlen').textContent = (+$('minlen').value).toFixed(1) + ' m';
   }
 
@@ -3507,8 +3662,14 @@ let _tvTex = null;
   $('lebar').addEventListener('change', () => { updateBg(); scheduleSun(); });
   $('opas').addEventListener('input', () => { syncLabels(); if (bg.mesh) bg.mesh.material.opacity = +$('opas').value; });
   $('showbg').addEventListener('change', () => { if (bg.mesh) bg.mesh.visible = $('showbg').checked; });
-  $('metode').addEventListener('change', () => { $('thr').value = $('metode').value === 'min' ? 40 : 128; syncLabels(); });
-  ['res', 'thr', 'minlen'].forEach(id => $(id).addEventListener('input', syncLabels));
+  ['res', 'thr', 'minlen'].forEach(id => $(id).addEventListener('input', () => {
+    syncLabels(); document.querySelectorAll('#dtPresets .chip').forEach(c => c.classList.remove('on')); dtSchedule();
+  }));
+  $('inv').addEventListener('change', dtSchedule);
+  $('lebar').addEventListener('input', dtSchedule);
+  $('dtPreview').addEventListener('change', dtPreview);
+  $('secDetect').addEventListener('toggle', dtPreview);
+  document.querySelectorAll('#dtPresets .chip').forEach(c => c.addEventListener('click', () => dtApplyPreset(c.dataset.preset)));
   $('shadow').addEventListener('change', () => { sun.castShadow = $('shadow').checked; renderer.shadowMap.enabled = $('shadow').checked; scene.traverse(n => { if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => { if (m) m.needsUpdate = true; }); }); });
   $('showgrid').addEventListener('change', () => { grid.visible = $('showgrid').checked; });
   $('snap').addEventListener('change', () => { try { localStorage.setItem('denah3d-snap', $('snap').value); } catch (e) { /* abaikan */ } });
@@ -3639,6 +3800,7 @@ let _tvTex = null;
   // =====================================================================
   try { const sv = localStorage.getItem('denah3d-snap'); if (sv !== null) $('snap').value = sv; } catch (e) { /* abaikan */ }
   syncLabels();
+  dtSyncUi();
   syncUndo();
   resize();
   setTool('select');
